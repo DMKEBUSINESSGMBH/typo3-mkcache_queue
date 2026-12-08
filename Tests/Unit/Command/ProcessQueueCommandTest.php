@@ -27,10 +27,12 @@
 
 namespace DMK\MkcacheQueue\Tests\Command;
 
+use DMK\MkcacheQueue\Cache\Frontend\QueueableFrontend;
 use DMK\MkcacheQueue\Command\ProcessQueueCommand;
 use DMK\MkcacheQueue\Utility\ExtensionConfiguration;
 use DMK\MkcacheQueue\Utility\Queue;
 use Doctrine\DBAL\Result;
+use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use TYPO3\CMS\Core\Cache\CacheManager;
@@ -90,7 +92,7 @@ class ProcessQueueCommandTest extends UnitTestCase
             )
             ->willReturnOnConsecutiveCalls($cache, $cache);
 
-        $command = $this->getCommandMock(null, null, $cacheManager);
+        $command = $this->getCommandMock(null, $cacheManager);
 
         $command->_call('processRemoveCommands');
     }
@@ -137,7 +139,7 @@ class ProcessQueueCommandTest extends UnitTestCase
             )
             ->willReturnOnConsecutiveCalls($cache, $cache);
 
-        $command = $this->getCommandMock(null, null, $cacheManager);
+        $command = $this->getCommandMock(null, $cacheManager);
 
         $command->_call('processFlushByTagsCommands');
     }
@@ -170,9 +172,48 @@ class ProcessQueueCommandTest extends UnitTestCase
             )
             ->willReturnOnConsecutiveCalls($cache, $cache);
 
-        $command = $this->getCommandMock(null, null, $cacheManager);
+        $command = $this->getCommandMock(null, $cacheManager);
 
         $command->_call('processFlushCommands');
+    }
+
+    public function testQueueableCachesAreClearedDirectlyEvenIfDirectCacheClearIsDisabledCompletely(): void
+    {
+        $extensionConfiguration = $this->getMockBuilder(ExtensionConfiguration::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['isDirectCacheClearDisabledCompletely'])
+            ->getMock();
+        $extensionConfiguration->method('isDirectCacheClearDisabledCompletely')->willReturn(true);
+        $queue = $this->getMockBuilder(Queue::class)
+            ->disableOriginalConstructor()
+            ->getMock();
+        $queue->expects(self::never())->method('addQueueEntry');
+        $queue->expects(self::never())->method('addQueueEntryForFlushMethod');
+        $queue->expects(self::never())->method('addQueueEntryForFlushByTagsMethod');
+        $queue->expects(self::never())->method('addQueueEntryForRemoveMethod');
+
+        $actualCache = $this->getMockBuilder(NullFrontend::class)
+            ->disableOriginalConstructor()
+            ->getMock();
+        $actualCache->method('getIdentifier')->willReturn('identifier_3');
+        $actualCache->expects(self::once())->method('flush');
+        $actualCache->expects(self::exactly(2))->method('flushByTags');
+        $actualCache->expects(self::exactly(4))->method('remove');
+        $queueableCache = new QueueableFrontend($actualCache, $extensionConfiguration, $queue);
+
+        $cacheManager = $this->getMockBuilder(CacheManager::class)
+            ->disableOriginalConstructor()
+            ->getMock();
+        $cacheManager->method('getCache')->willReturn($queueableCache);
+
+        $command = $this->getCommandMock($queue, $cacheManager);
+        $command->_set('flushCommands', ['identifier_3' => 'identifier_3']);
+
+        $command->_call('processFlushCommands');
+        $command->_call('processFlushByTagsCommands');
+        $command->_call('processRemoveCommands');
+
+        self::assertTrue($extensionConfiguration->isClearCacheQueueEnabled());
     }
 
     public function testCollectClearCacheCommand(): void
@@ -181,7 +222,7 @@ class ProcessQueueCommandTest extends UnitTestCase
             ->disableOriginalConstructor()
             ->onlyMethods(['addQueueEntry'])
             ->getMock();
-        $command = $this->getCommandMock(null, $queue);
+        $command = $this->getCommandMock($queue);
         $command->_set('removeCommands', []);
         $command->_set('flushByTagsCommands', []);
         $command->_set('flushCommands', []);
@@ -226,12 +267,6 @@ class ProcessQueueCommandTest extends UnitTestCase
 
     public function testExecute(): void
     {
-        $extensionConfiguration = $this->getMockBuilder(ExtensionConfiguration::class)
-            ->disableOriginalConstructor()
-            ->getMock();
-        $extensionConfiguration->expects(self::once())
-            ->method('disableClearCacheQueue');
-
         $queue = $this->getMockBuilder(Queue::class)
             ->disableOriginalConstructor()
             ->getMock();
@@ -240,29 +275,15 @@ class ProcessQueueCommandTest extends UnitTestCase
             ->getMock();
         $result->expects(self::once())
             ->method('fetchAllAssociative')
-            ->willReturn([['entry_1'], ['entry_2']]);
+            ->willReturn([['hash' => 'hash_1'], ['hash' => 'hash_2']]);
         $queue->expects(self::once())
             ->method('findAllQueueEntries')
             ->willReturn($result);
-        $matcher = self::exactly(2);
-        $queue->expects($matcher)
-            ->method('deleteQueueEntry')
-            ->with(
-                $this->callback(function (array $identifiers) use ($matcher): bool {
-                    self::assertSame(
-                        match ($matcher->numberOfInvocations()) {
-                            1 => ['entry_1'],
-                            2 => ['entry_2'],
-                        },
-                        $identifiers
-                    );
-
-                    return true;
-                }),
-            );
+        $queue->expects(self::once())
+            ->method('deleteQueueEntriesByHashes')
+            ->with(['hash_1', 'hash_2']);
 
         $command = $this->getCommandMock(
-            $extensionConfiguration,
             $queue,
             null,
             ['collectClearCacheCommand', 'processFlushCommands', 'processFlushByTagsCommands', 'processRemoveCommands']
@@ -272,13 +293,13 @@ class ProcessQueueCommandTest extends UnitTestCase
         $command->expects($matcher)
             ->method('collectClearCacheCommand')
             ->with(
-                $this->callback(function (array $identifiers) use ($matcher): bool {
+                $this->callback(function (array $queueEntry) use ($matcher): bool {
                     self::assertSame(
                         match ($matcher->numberOfInvocations()) {
-                            1 => ['entry_1'],
-                            2 => ['entry_2'],
+                            1 => ['hash' => 'hash_1'],
+                            2 => ['hash' => 'hash_2'],
                         },
-                        $identifiers
+                        $queueEntry
                     );
 
                     return true;
@@ -291,22 +312,25 @@ class ProcessQueueCommandTest extends UnitTestCase
         $command->expects(self::once())
             ->method('processRemoveCommands');
 
-        $command->_call(
-            'execute',
-            $this->getMockBuilder(InputInterface::class)->getMock(),
-            $this->getMockBuilder(OutputInterface::class)->getMock()
+        self::assertSame(
+            Command::SUCCESS,
+            $command->_call(
+                'execute',
+                $this->getMockBuilder(InputInterface::class)->getMock(),
+                $this->getMockBuilder(OutputInterface::class)->getMock()
+            )
         );
+        // collected commands of a previous run are reset
+        self::assertSame([], $command->_get('flushCommands'));
+        self::assertSame([], $command->_get('flushByTagsCommands'));
+        self::assertSame([], $command->_get('removeCommands'));
     }
 
     protected function getCommandMock(
-        ?ExtensionConfiguration $extensionConfiguration = null,
         ?Queue $queue = null,
         ?CacheManager $cacheManager = null,
         ?array $methods = null,
     ): ProcessQueueCommand {
-        $extensionConfiguration ??= $this->getMockBuilder(ExtensionConfiguration::class)
-                ->disableOriginalConstructor()
-                ->getMock();
         $queue ??= $this->getMockBuilder(Queue::class)
                 ->disableOriginalConstructor()
                 ->getMock();
@@ -317,7 +341,7 @@ class ProcessQueueCommandTest extends UnitTestCase
         $command = $this->getAccessibleMock(
             ProcessQueueCommand::class,
             $methods,
-            ['command_name', $extensionConfiguration, $queue, $cacheManager]
+            [$queue, $cacheManager]
         );
 
         $command->_set(

@@ -1,10 +1,10 @@
 MK Cache Queue
 ==============
 
-![TYPO3 compatibility](https://img.shields.io/badge/TYPO3-12.4%20%7C%2013.4-orange?maxAge=3600&style=flat-square&logo=typo3)
+![TYPO3 compatibility](https://img.shields.io/badge/TYPO3-13.4%20%7C%2014.3-orange?maxAge=3600&style=flat-square&logo=typo3)
 [![Latest Stable Version](https://img.shields.io/packagist/v/dmk/mkcache_queue.svg?maxAge=3600&style=flat-square&logo=composer)](https://packagist.org/packages/dmk/mkcache_queue)
 [![Total Downloads](https://img.shields.io/packagist/dt/dmk/mkcache_queue.svg?maxAge=3600&style=flat-square)](https://packagist.org/packages/dmk/mkcache_queue)
-[![Build Status](https://img.shields.io/github/actions/workflow/status/DMKEBUSINESSGMBH/typo3-mkcache_queue/php.yml?maxAge=3600&style=flat-square&logo=github-actions)](https://github.com/DMKEBUSINESSGMBH/typo3-mkcache_queue/actions/workflows/php.yml)
+[![Build Status](https://img.shields.io/github/actions/workflow/status/DMKEBUSINESSGMBH/typo3-mkcache_queue/php.yml?branch=14.3&maxAge=3600&style=flat-square&logo=github-actions)](https://github.com/DMKEBUSINESSGMBH/typo3-mkcache_queue/actions/workflows/php.yml)
 [![License](https://img.shields.io/packagist/l/dmk/mkcache_queue.svg?maxAge=3600&style=flat-square&logo=gnu)](https://packagist.org/packages/dmk/mkcache_queue)
 
 "***MK Cache Queue***" provides a queue for clearing the caches of TYPO3. So instead of clearing the caches
@@ -28,7 +28,7 @@ the API function ***DMK\MkcacheQueue\Utility\Registry::registerCacheToClearThrou
 caches to clear through queue in your own extensions or the AdditionalConfiguration.php
 
 ## Installation
-- Require/install extension <pre>composer require dmk/mkcache_queue:^12.0</pre>
+- Require/install extension <pre>composer require dmk/mkcache_queue:^14.0</pre>
 - create a scheduler task for executing a console command and select the ***cache:process-queue*** command.
 - make sure the cronjob for executing the scheduler tasks of TYPO3 is in place
 - add your caches to clear through queue in the extension configuration or via the API function

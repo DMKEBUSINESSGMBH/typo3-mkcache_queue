@@ -47,6 +47,8 @@ class Queue
      */
     public const QUEUE_TABLE = 'tx_mkcache_queue';
 
+    protected const DELETE_CHUNK_SIZE = 1000;
+
     public function __construct(protected ConnectionPool $connectionPool)
     {
     }
@@ -103,7 +105,13 @@ class Queue
     public function addQueueEntry(array $queueEntry): void
     {
         $queueEntry['hash'] = md5(serialize($queueEntry));
-        $this->getDatabaseConnection()->insert(self::QUEUE_TABLE, $queueEntry);
+        $databaseConnection = $this->getDatabaseConnection();
+        // An identical entry which is still in the queue will be processed anyway.
+        if ($databaseConnection->count('*', self::QUEUE_TABLE, ['hash' => $queueEntry['hash']]) > 0) {
+            return;
+        }
+
+        $databaseConnection->insert(self::QUEUE_TABLE, $queueEntry);
     }
 
     /**
@@ -128,11 +136,26 @@ class Queue
     }
 
     /**
-     * @param array<string, string> $queueEntry
+     * The hash identifies the clear cache command of a queue entry. So all entries
+     * with the given hashes are deleted, including identical entries added in the meantime.
+     *
+     * @param array<string> $hashes
      */
-    public function deleteQueueEntry(array $queueEntry): void
+    public function deleteQueueEntriesByHashes(array $hashes): void
     {
-        $this->getDatabaseConnection()->delete(self::QUEUE_TABLE, $queueEntry);
+        $databaseConnection = $this->getDatabaseConnection();
+        foreach (array_chunk(array_values(array_unique($hashes)), self::DELETE_CHUNK_SIZE) as $hashesChunk) {
+            $queryBuilder = $databaseConnection->createQueryBuilder();
+            $queryBuilder
+                ->delete(self::QUEUE_TABLE)
+                ->where(
+                    $queryBuilder->expr()->in(
+                        'hash',
+                        $queryBuilder->createNamedParameter($hashesChunk, Connection::PARAM_STR_ARRAY)
+                    )
+                )
+                ->executeStatement();
+        }
     }
 
     protected function getDatabaseConnection(): Connection

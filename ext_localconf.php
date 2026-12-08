@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /*
  * Copyright notice
  *
@@ -25,17 +27,10 @@
  * This copyright notice MUST APPEAR in all copies of the script!
  */
 
-defined('TYPO3') || exit;
+if (!defined('TYPO3')) {
+    exit;
+}
 
-$GLOBALS['TYPO3_CONF_VARS']['SYS']['Objects'][TYPO3\CMS\Core\Cache\CacheManager::class] = [
-    'className' => DMK\MkcacheQueue\Cache\CacheManager::class,
-];
-$GLOBALS['TYPO3_CONF_VARS']['SYS']['Objects'][TYPO3\CMS\Backend\Controller\ClearPageCacheController::class] = [
-    'className' => DMK\MkcacheQueue\Controller\Backend\ClearPageCacheController::class,
-];
-$GLOBALS['TYPO3_CONF_VARS']['SYS']['Objects'][TYPO3\CMS\Backend\Controller\SimpleDataHandlerController::class] = [
-    'className' => DMK\MkcacheQueue\Controller\Backend\SimpleDataHandlerController::class,
-];
 TYPO3\CMS\Core\Utility\GeneralUtility::makeInstance(DMK\MkcacheQueue\Utility\ExtensionConfiguration::class)
     ->disableClearCacheQueueForCacheFlushCliCommand();
 TYPO3\CMS\Core\Utility\GeneralUtility::makeInstance(DMK\MkcacheQueue\Utility\Registry::class)

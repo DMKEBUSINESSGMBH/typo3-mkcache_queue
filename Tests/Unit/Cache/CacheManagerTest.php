@@ -32,8 +32,10 @@ use DMK\MkcacheQueue\Cache\Frontend\QueueableFrontend;
 use DMK\MkcacheQueue\Utility\ExtensionConfiguration;
 use DMK\MkcacheQueue\Utility\Queue;
 use DMK\MkcacheQueue\Utility\Registry;
+use TYPO3\CMS\Core\Cache\Backend\NullBackend;
 use TYPO3\CMS\Core\Cache\Backend\PhpCapableBackendInterface;
 use TYPO3\CMS\Core\Cache\Frontend\NullFrontend;
+use TYPO3\CMS\Core\Cache\Frontend\VariableFrontend;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Fluid\Core\Cache\FluidTemplateCache;
 use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
@@ -131,5 +133,69 @@ class CacheManagerTest extends UnitTestCase
         $cacheManager->registerCache($cache);
 
         self::assertSame($cache, $cacheManager->getCache('test'));
+    }
+
+    public function testCreateFromCacheManager(): void
+    {
+        $extensionConfiguration = $this->getMockBuilder(ExtensionConfiguration::class)
+            ->disableOriginalConstructor()
+            ->getMock();
+        $registry = new Registry($extensionConfiguration);
+        $registry->registerCachesToClearThroughQueue(['pages', 'lazy']);
+        // setUp() provides the dependencies for one QueueableFrontend. Two caches are wrapped.
+        GeneralUtility::addInstance(ExtensionConfiguration::class, $extensionConfiguration);
+        GeneralUtility::addInstance(
+            Queue::class,
+            $this->getMockBuilder(Queue::class)->disableOriginalConstructor()->getMock()
+        );
+        // one instance for each registered cache
+        GeneralUtility::addInstance(Registry::class, $registry);
+        GeneralUtility::addInstance(Registry::class, $registry);
+        GeneralUtility::addInstance(Registry::class, $registry);
+
+        $cacheConfigurations = [
+            'lazy' => [
+                'frontend' => VariableFrontend::class,
+                'backend' => NullBackend::class,
+                'groups' => ['pages'],
+            ],
+        ];
+        $coreCacheManager = new \TYPO3\CMS\Core\Cache\CacheManager(true);
+        $coreCacheManager->setCacheConfigurations($cacheConfigurations);
+
+        $pagesCache = new NullFrontend('pages');
+        $runtimeCache = new NullFrontend('runtime');
+        $coreCacheManager->registerCache($pagesCache, ['pages', 'all']);
+        $coreCacheManager->registerCache($runtimeCache, ['system']);
+
+        $cacheManager = CacheManager::createFromCacheManager($coreCacheManager);
+
+        self::assertInstanceOf(CacheManager::class, $cacheManager);
+        self::assertTrue((new \ReflectionProperty($cacheManager, 'disableCaching'))->getValue($cacheManager));
+        self::assertSame(
+            ['pages' => ['pages'], 'all' => ['pages'], 'system' => ['runtime']],
+            (new \ReflectionProperty($cacheManager, 'cacheGroups'))->getValue($cacheManager)
+        );
+
+        $mappedPagesCache = $cacheManager->getCache('pages');
+        self::assertInstanceOf(QueueableFrontend::class, $mappedPagesCache);
+        self::assertSame($pagesCache, $mappedPagesCache->getActualCache());
+        self::assertSame($runtimeCache, $cacheManager->getCache('runtime'));
+
+        // caches created later on use the configuration of the core CacheManager
+        $lazyCache = $cacheManager->getCache('lazy');
+        self::assertInstanceOf(QueueableFrontend::class, $lazyCache);
+        self::assertInstanceOf(VariableFrontend::class, $lazyCache->getActualCache());
+        self::assertSame(
+            ['pages', 'lazy'],
+            (new \ReflectionProperty($cacheManager, 'cacheGroups'))->getValue($cacheManager)['pages']
+        );
+    }
+
+    public function testCreateFromCacheManagerReturnsGivenInstanceIfAlreadyDecorated(): void
+    {
+        $cacheManager = new CacheManager();
+
+        self::assertSame($cacheManager, CacheManager::createFromCacheManager($cacheManager));
     }
 }

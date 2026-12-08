@@ -114,6 +114,11 @@ class QueueableFrontend implements FrontendInterface
         $this->actualCache->flushByTag($tag);
     }
 
+    public function getActualCache(): FrontendInterface
+    {
+        return $this->actualCache;
+    }
+
     protected function isClearCacheQueueEnabled(): bool
     {
         return $this->extensionConfiguration->isClearCacheQueueEnabled();
@@ -128,7 +133,7 @@ class QueueableFrontend implements FrontendInterface
     }
 
     /**
-     * @see FrontendInterface::getIdentifier()
+     * @see FrontendInterface::getBackend()
      */
     public function getBackend(): BackendInterface
     {
@@ -136,7 +141,7 @@ class QueueableFrontend implements FrontendInterface
     }
 
     /**
-     * @see FrontendInterface::getIdentifier()
+     * @see FrontendInterface::set()
      *
      * @param array<string> $tags
      */
@@ -146,15 +151,15 @@ class QueueableFrontend implements FrontendInterface
     }
 
     /**
-     * @see FrontendInterface::getIdentifier()
+     * @see FrontendInterface::get()
      */
-    public function get($entryIdentifier)
+    public function get($entryIdentifier): mixed
     {
         return $this->actualCache->get($entryIdentifier);
     }
 
     /**
-     * @see FrontendInterface::getIdentifier()
+     * @see FrontendInterface::has()
      */
     public function has($entryIdentifier): bool
     {
@@ -162,7 +167,7 @@ class QueueableFrontend implements FrontendInterface
     }
 
     /**
-     * @see FrontendInterface::getIdentifier()
+     * @see FrontendInterface::collectGarbage()
      */
     public function collectGarbage(): void
     {
@@ -170,7 +175,7 @@ class QueueableFrontend implements FrontendInterface
     }
 
     /**
-     * @see FrontendInterface::getIdentifier()
+     * @see FrontendInterface::isValidEntryIdentifier()
      */
     public function isValidEntryIdentifier($identifier): bool
     {
@@ -178,7 +183,7 @@ class QueueableFrontend implements FrontendInterface
     }
 
     /**
-     * @see FrontendInterface::getIdentifier()
+     * @see FrontendInterface::isValidTag()
      */
     public function isValidTag($tag): bool
     {

@@ -7,11 +7,12 @@ services:
     DMK\MkcacheQueue\:
         resource: '../Classes/*'
 
-    DMK\MkcacheQueue\Command\ProcessQueueCommand:
-        tags:
-            - name: 'console.command'
-              command: 'cache:process-queue'
-              schedulable: true
+    # Decoration instead of an XCLASS. See DMK\MkcacheQueue\Cache\CacheManager for details.
+    DMK\MkcacheQueue\Cache\CacheManager:
+        public: true
+        decorates: TYPO3\CMS\Core\Cache\CacheManager
+        factory: ['DMK\MkcacheQueue\Cache\CacheManager', 'createFromCacheManager']
+        arguments: ['@.inner']
 
     DMK\MkcacheQueue\Utility\ExtensionConfiguration:
         public: true

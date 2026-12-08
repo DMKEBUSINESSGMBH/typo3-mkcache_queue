@@ -38,12 +38,54 @@ use TYPO3Fluid\Fluid\Core\Cache\FluidCacheInterface;
 /**
  * Class CacheManager.
  *
+ * Decorates the core CacheManager service (see Configuration/Services.yaml). An XCLASS can't be used
+ * as the core CacheManager is already resolved during the failsafe boot of the CLI, before the
+ * ext_localconf.php files are loaded. The resolved class name is cached by GeneralUtility so
+ * the XCLASS would be ignored in the CLI.
+ *
  * @author  Hannes Bochmann
  * @license http://www.gnu.org/licenses/lgpl.html
  *          GNU Lesser General Public License, version 3 or later
  */
 class CacheManager extends \TYPO3\CMS\Core\Cache\CacheManager
 {
+    /**
+     * Takes over the configuration and the already registered caches of the core CacheManager.
+     * The registered caches are wrapped if they should be cleared through the queue.
+     */
+    public static function createFromCacheManager(\TYPO3\CMS\Core\Cache\CacheManager $cacheManager): self
+    {
+        if ($cacheManager instanceof self) {
+            return $cacheManager;
+        }
+
+        $queueableCacheManager = new self($cacheManager->disableCaching);
+        $queueableCacheManager->cacheConfigurations = $cacheManager->cacheConfigurations;
+        foreach ($cacheManager->caches as $cache) {
+            $queueableCacheManager->registerCache(
+                $cache,
+                self::getGroupsOfCache($cacheManager->cacheGroups, $cache->getIdentifier())
+            );
+        }
+
+        return $queueableCacheManager;
+    }
+
+    /**
+     * @param array<string, array<string>> $cacheGroups
+     *
+     * @return array<string>
+     */
+    protected static function getGroupsOfCache(array $cacheGroups, string $cacheIdentifier): array
+    {
+        return array_keys(
+            array_filter(
+                $cacheGroups,
+                static fn (array $cacheIdentifiers): bool => in_array($cacheIdentifier, $cacheIdentifiers, true)
+            )
+        );
+    }
+
     /**
      * @see \TYPO3\CMS\Core\Cache\CacheManager::registerCache()
      *

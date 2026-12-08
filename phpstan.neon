@@ -3,8 +3,13 @@ parameters:
     paths:
         - %currentWorkingDirectory%/Classes
         - %currentWorkingDirectory%/ext_localconf.php
+        - %currentWorkingDirectory%/Configuration
         - %currentWorkingDirectory%/ext_emconf.php
     bootstrapFiles:
         - "%currentWorkingDirectory%/.Build/vendor/autoload.php"
     reportUnmatchedIgnoredErrors: false
+    typo3:
+        requestGetAttributeMapping:
+            # set by the backend routing middleware
+            route: TYPO3\CMS\Backend\Routing\Route|null
 

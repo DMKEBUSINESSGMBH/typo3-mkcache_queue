@@ -42,10 +42,7 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
  */
 class ExtensionConfiguration
 {
-    /**
-     * @var bool
-     */
-    protected $clearCacheQueueEnabled = true;
+    protected bool $clearCacheQueueEnabled = true;
 
     public const EXTENSION_KEY = 'mkcache_queue';
 

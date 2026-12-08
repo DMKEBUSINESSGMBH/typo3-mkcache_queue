@@ -41,7 +41,7 @@ class Registry
     /**
      * @var array<string, bool>
      */
-    protected $registeredCaches = [];
+    protected array $registeredCaches = [];
 
     public function __construct(protected ExtensionConfiguration $extensionConfiguration)
     {

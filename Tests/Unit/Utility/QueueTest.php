@@ -30,6 +30,8 @@ namespace DMK\MkcacheQueue\Tests\Utility;
 use DMK\MkcacheQueue\Utility\Queue;
 use Doctrine\DBAL\Result;
 use TYPO3\CMS\Core\Database\Connection;
+use TYPO3\CMS\Core\Database\Query\Expression\ExpressionBuilder;
+use TYPO3\CMS\Core\Database\Query\QueryBuilder;
 use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
 
 /**
@@ -123,6 +125,75 @@ class QueueTest extends UnitTestCase
         $this->getQueueMock($databaseConnection)->addQueueEntryForFlushByTagMethod('cacheIdentifier', 'tag_1');
     }
 
+    public function testAddQueueEntrySkipsEntryIfIdenticalEntryIsAlreadyQueued(): void
+    {
+        $databaseConnection = $this->getMockBuilder(Connection::class)
+            ->disableOriginalConstructor()
+            ->getMock();
+        $databaseConnection->expects(self::once())
+            ->method('count')
+            ->with('*', 'tx_mkcache_queue', ['hash' => 'd2d640fe4523d5450513233842139967'])
+            ->willReturn(1);
+        $databaseConnection->expects(self::never())
+            ->method('insert');
+
+        $this->getQueueMock($databaseConnection)->addQueueEntryForFlushMethod('cacheIdentifier');
+    }
+
+    public function testDeleteQueueEntriesByHashes(): void
+    {
+        $hashes = array_map(static fn (int $number): string => 'hash_'.$number, range(1, 1001));
+        // duplicates are removed
+        $hashes[] = 'hash_1';
+
+        $expressionBuilder = $this->getMockBuilder(ExpressionBuilder::class)
+            ->disableOriginalConstructor()
+            ->getMock();
+        $expressionBuilder->expects(self::exactly(2))
+            ->method('in')
+            ->with('hash', self::isString())
+            ->willReturn('hash IN (:dcValue1)');
+
+        $createdParameters = [];
+        $queryBuilder = $this->getMockBuilder(QueryBuilder::class)
+            ->disableOriginalConstructor()
+            ->getMock();
+        $queryBuilder->method('expr')->willReturn($expressionBuilder);
+        $queryBuilder->expects(self::exactly(2))
+            ->method('createNamedParameter')
+            ->willReturnCallback(
+                static function (array $value, $type) use (&$createdParameters): string {
+                    self::assertSame(Connection::PARAM_STR_ARRAY, $type);
+                    $createdParameters[] = $value;
+
+                    return ':dcValue1';
+                }
+            );
+        $queryBuilder->expects(self::exactly(2))
+            ->method('delete')
+            ->with('tx_mkcache_queue')
+            ->willReturnSelf();
+        $queryBuilder->expects(self::exactly(2))
+            ->method('where')
+            ->with('hash IN (:dcValue1)')
+            ->willReturnSelf();
+        $queryBuilder->expects(self::exactly(2))
+            ->method('executeStatement');
+
+        $databaseConnection = $this->getMockBuilder(Connection::class)
+            ->disableOriginalConstructor()
+            ->getMock();
+        $databaseConnection->expects(self::exactly(2))
+            ->method('createQueryBuilder')
+            ->willReturn($queryBuilder);
+
+        $this->getQueueMock($databaseConnection)->deleteQueueEntriesByHashes($hashes);
+
+        self::assertCount(2, $createdParameters);
+        self::assertSame(array_slice(array_unique($hashes), 0, 1000), $createdParameters[0]);
+        self::assertSame(['hash_1001'], $createdParameters[1]);
+    }
+
     public function testFindAllQueueEntries(): void
     {
         $databaseConnection = $this->getMockBuilder(Connection::class)
@@ -135,24 +206,6 @@ class QueueTest extends UnitTestCase
             ->willReturn($result);
 
         self::assertSame($result, $this->getQueueMock($databaseConnection)->findAllQueueEntries());
-    }
-
-    public function testDeleteQueueEntry(): void
-    {
-        $queueEntry = [
-            'clear_cache_method' => 'flushByTag',
-            'cache_identifier' => 'cacheIdentifier',
-            'tags' => '"tag_1"',
-            'hash' => '37ee7fe3593bd30f78202231c65b2445',
-        ];
-        $databaseConnection = $this->getMockBuilder(Connection::class)
-            ->disableOriginalConstructor()
-            ->getMock();
-        $databaseConnection->expects(self::once())
-            ->method('delete')
-            ->with('tx_mkcache_queue', $queueEntry);
-
-        $this->getQueueMock($databaseConnection)->deleteQueueEntry($queueEntry);
     }
 
     protected function getQueueMock(Connection $databaseConnection): Queue

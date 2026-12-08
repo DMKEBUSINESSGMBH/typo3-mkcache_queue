@@ -29,13 +29,14 @@ declare(strict_types=1);
 
 namespace DMK\MkcacheQueue\Command;
 
-use DMK\MkcacheQueue\Utility\ExtensionConfiguration;
+use DMK\MkcacheQueue\Cache\Frontend\QueueableFrontend;
 use DMK\MkcacheQueue\Utility\Queue;
+use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use TYPO3\CMS\Core\Cache\CacheManager;
-use TYPO3\CMS\Core\Utility\GeneralUtility;
+use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 
 /**
  * Class ProcessQueueCommand.
@@ -44,63 +45,56 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
  * @license http://www.gnu.org/licenses/lgpl.html
  *          GNU Lesser General Public License, version 3 or later
  */
+#[AsCommand(name: 'cache:process-queue', description: 'Process the clear cache queue')]
 class ProcessQueueCommand extends Command
 {
-    protected ExtensionConfiguration $extensionConfiguration;
-
-    protected Queue $queueUtility;
-
-    protected CacheManager $cacheManager;
-
     /**
-     * @var array <string, array<string>>
+     * @var array<string, array<string>>
      */
     protected array $flushByTagsCommands = [];
 
     /**
-     * @var array <string, string>
+     * @var array<string, string>
      */
     protected array $flushCommands = [];
 
     /**
-     * @var array <string, array<string>>
+     * @var array<string, array<string>>
      */
     protected array $removeCommands = [];
 
     public function __construct(
-        ?string $name = null,
-        ?ExtensionConfiguration $extensionConfiguration = null,
-        ?Queue $queueUtility = null,
-        ?CacheManager $cacheManager = null,
+        protected readonly Queue $queueUtility,
+        protected readonly CacheManager $cacheManager,
     ) {
-        parent::__construct($name);
-        $this->extensionConfiguration = $extensionConfiguration
-            ?? GeneralUtility::makeInstance(ExtensionConfiguration::class);
-        $this->queueUtility = $queueUtility ?? GeneralUtility::makeInstance(Queue::class);
-        $this->cacheManager = $cacheManager ?? GeneralUtility::makeInstance(CacheManager::class);
-    }
-
-    protected function configure()
-    {
-        $this->setDescription('Process the clear cache queue');
+        parent::__construct();
     }
 
     /**
+     * The queue entries are deleted before the caches are cleared. So identical entries,
+     * which are added while the caches are cleared, will be processed in the next run.
+     *
      * @SuppressWarnings("PHPMD.UnusedFormalParameter")
      */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $this->extensionConfiguration->disableClearCacheQueue();
+        $this->flushCommands = [];
+        $this->flushByTagsCommands = [];
+        $this->removeCommands = [];
+
+        $hashes = [];
         foreach ($this->queueUtility->findAllQueueEntries()->fetchAllAssociative() as $queueEntry) {
             $this->collectClearCacheCommand($queueEntry);
-            $this->queueUtility->deleteQueueEntry($queueEntry);
+            $hashes[] = $queueEntry['hash'];
         }
+
+        $this->queueUtility->deleteQueueEntriesByHashes($hashes);
 
         $this->processFlushCommands();
         $this->processFlushByTagsCommands();
         $this->processRemoveCommands();
 
-        return 0;
+        return Command::SUCCESS;
     }
 
     /**
@@ -138,7 +132,7 @@ class ProcessQueueCommand extends Command
     protected function processFlushCommands(): void
     {
         foreach ($this->flushCommands as $cacheIdentifier) {
-            $this->cacheManager->getCache($cacheIdentifier)->flush();
+            $this->getActualCache($cacheIdentifier)->flush();
         }
     }
 
@@ -146,7 +140,7 @@ class ProcessQueueCommand extends Command
     {
         foreach ($this->flushByTagsCommands as $cacheIdentifier => $tags) {
             if (!$this->isCacheAlreadyCleared($cacheIdentifier)) {
-                $this->cacheManager->getCache($cacheIdentifier)->flushByTags(array_unique($tags));
+                $this->getActualCache($cacheIdentifier)->flushByTags(array_unique($tags));
             }
         }
     }
@@ -155,12 +149,23 @@ class ProcessQueueCommand extends Command
     {
         foreach ($this->removeCommands as $cacheIdentifier => $entryIdentifiers) {
             if (!$this->isCacheAlreadyCleared($cacheIdentifier)) {
-                $cache = $this->cacheManager->getCache($cacheIdentifier);
+                $cache = $this->getActualCache($cacheIdentifier);
                 foreach ($entryIdentifiers as $entryIdentifier) {
                     $cache->remove($entryIdentifier);
                 }
             }
         }
+    }
+
+    /**
+     * The queue is processed by clearing the actual caches. Regardless of the extension configuration
+     * and without disabling the clear cache queue for the rest of the process (e.g. other scheduler tasks).
+     */
+    protected function getActualCache(string $cacheIdentifier): FrontendInterface
+    {
+        $cache = $this->cacheManager->getCache($cacheIdentifier);
+
+        return $cache instanceof QueueableFrontend ? $cache->getActualCache() : $cache;
     }
 
     protected function isCacheAlreadyCleared(string $cacheIdentifier): bool

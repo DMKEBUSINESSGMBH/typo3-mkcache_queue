@@ -20,15 +20,15 @@ jobs:
         strategy:
             matrix:
                 php-version:
-                    - "8.1"
                     - "8.2"
                     - "8.3"
                     - "8.4"
+                    - "8.5"
 
         steps:
             -
                 name: "Checkout"
-                uses: "actions/checkout@v4"
+                uses: "actions/checkout@v5"
             -
                 name: "Setup PHP"
                 uses: "shivammathur/setup-php@v2"
@@ -52,7 +52,7 @@ jobs:
                     restore-keys: "php-${{ matrix.php-version }}-composer-"
             -
                 name: "Install composer dependencies"
-                run: "composer install --no-interaction --no-progress --no-suggest"
+                run: "composer install --no-interaction --no-progress"
             -
                 name: "Run Linter"
                 run: "composer lint"
@@ -72,17 +72,16 @@ jobs:
                     - "test:phpcompatibility"
                     - "test:phpcpd"
                     - "test:phpmd"
-                    - "test:phpstan"
                 php-version:
-                    - "8.1"
                     - "8.2"
                     - "8.3"
                     - "8.4"
+                    - "8.5"
 
         steps:
             -
                 name: "Checkout"
-                uses: "actions/checkout@v4"
+                uses: "actions/checkout@v5"
             -
                 name: "Setup PHP"
                 uses: "shivammathur/setup-php@v2"
@@ -106,14 +105,14 @@ jobs:
                     restore-keys: "php-${{ matrix.php-version }}-composer-"
             -
                 name: "Install composer dependencies"
-                run: "composer install --no-interaction --no-progress --no-suggest"
+                run: "composer install --no-interaction --no-progress"
             -
                 name: "Run command"
                 run: "composer ${{ matrix.command }}"
 
 
     php-unit:
-        name: "PHP Unit"
+        name: "PHP Stan-Unit"
 
         runs-on: "ubuntu-latest"
 
@@ -124,18 +123,6 @@ jobs:
             matrix:
                 include:
                     -
-                        typo3-version: "^12.4"
-                        php-version: "8.1"
-                    -
-                        typo3-version: "^12.4"
-                        php-version: "8.2"
-                    -
-                        typo3-version: "^12.4"
-                        php-version: "8.3"
-                    -
-                        typo3-version: "^12.4"
-                        php-version: "8.4"
-                    -
                         typo3-version: "^13.4"
                         php-version: "8.2"
                     -
@@ -144,11 +131,26 @@ jobs:
                     -
                         typo3-version: "^13.4"
                         php-version: "8.4"
+                    -
+                        typo3-version: "^13.4"
+                        php-version: "8.5"
+                    -
+                        typo3-version: "^14.3"
+                        php-version: "8.2"
+                    -
+                        typo3-version: "^14.3"
+                        php-version: "8.3"
+                    -
+                        typo3-version: "^14.3"
+                        php-version: "8.4"
+                    -
+                        typo3-version: "^14.3"
+                        php-version: "8.5"
 
         steps:
             -
                 name: "Checkout"
-                uses: "actions/checkout@v4"
+                uses: "actions/checkout@v5"
             -
                 name: "Setup PHP"
                 uses: "shivammathur/setup-php@v2"
@@ -175,6 +177,9 @@ jobs:
                 run: |
                     composer remove --no-update typo3/cms typo3/cms-core
                     composer require typo3/minimal:"${{ matrix.typo3-version }}"
+            -
+                name: "Run PHP Stan tests"
+                run: "composer test:phpstan"
             -
                 name: "Run PHP unit tests"
                 run: "composer test:phpunit"
